@@ -1,5 +1,6 @@
 package ru.yandexpraktikum.cardsanimation.views
 
+import android.animation.ObjectAnimator
 import android.content.Context
 import android.util.AttributeSet
 import android.view.LayoutInflater
@@ -8,6 +9,8 @@ import android.widget.ImageView
 import androidx.cardview.widget.CardView
 import ru.yandexpraktikum.cardsanimation.R
 import ru.yandexpraktikum.cardsanimation.model.CardData
+import kotlin.math.cos
+import kotlin.math.sin
 
 class AnimatedCardView @JvmOverloads constructor(
     context: Context,
@@ -40,6 +43,68 @@ class AnimatedCardView @JvmOverloads constructor(
 
     fun setStackPosition(index: Int) {
         cardView.cardElevation = (4 + index * 1).toFloat() * resources.displayMetrics.density
+    }
+
+    fun moveCardRight(onComplete: (() -> Unit)? = null) {
+        val moveDistance = 50f * resources.displayMetrics.density
+        val currentRotationRad = Math.toRadians(rotation.toDouble())
+
+        val deltaX = moveDistance * cos(currentRotationRad).toFloat()
+        val deltaY = moveDistance * sin(currentRotationRad).toFloat()
+
+        val currentX = x
+        val currentY = y
+
+        val animatorX = ObjectAnimator.ofFloat(this, "x", currentX, currentX + deltaX)
+        val animatorY = ObjectAnimator.ofFloat(this, "y", currentY, currentY + deltaY)
+
+        val animatorSet = android.animation.AnimatorSet().apply {
+            playTogether(animatorX, animatorY)
+            duration = 500
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    onComplete?.invoke()
+                }
+            })
+        }
+
+        animatorSet.start()
+    }
+
+    fun moveCardToTop(onComplete: (() -> Unit)? = null) {
+        val parent = parent as? FrameLayout ?: return
+        val cardWidth = 100f * resources.displayMetrics.density
+        val cardHeight = 160f * resources.displayMetrics.density
+        val centerX = parent.width / 2f - cardWidth / 2f
+        val centerY = parent.height / 2f - cardHeight / 2f
+
+        val animatorX = ObjectAnimator.ofFloat(this, "x", x, centerX)
+        val animatorY = ObjectAnimator.ofFloat(this, "y", y, centerY)
+
+        val animatorSet = android.animation.AnimatorSet().apply {
+            playTogether(animatorX, animatorY)
+            duration = 400
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    onComplete?.invoke()
+                }
+            })
+        }
+
+        animatorSet.start()
+    }
+
+    fun adjustToFinalPosition(finalRotation: Float, finalZOrder: Int, onComplete: (() -> Unit)? = null) {
+        ObjectAnimator.ofFloat(this, "rotation", rotation, finalRotation).apply {
+            duration = 300
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    setStackPosition(finalZOrder)
+                    onComplete?.invoke()
+                }
+            })
+            start()
+        }
     }
 
     // TODO: [Задание 1] Добавьте методы для анимации
