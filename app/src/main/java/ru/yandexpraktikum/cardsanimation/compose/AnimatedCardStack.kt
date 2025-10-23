@@ -1,5 +1,6 @@
 package ru.yandexpraktikum.cardsanimation.compose
 
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -9,7 +10,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import ru.yandexpraktikum.cardsanimation.model.CardData
+import kotlin.math.abs
 
 /**
  * Метод для вычисления поворота карты в конкретной позиции
@@ -30,27 +33,118 @@ fun calculateCardRotation(
     }
 }
 
+data class CardSwapAnimationState(
+    val isAnimating: Boolean = false,
+    val animationStep: Int = 0
+)
+
+fun handleVerticalSwipe(
+    verticalDragDistance: Float,
+    onFanStateChange: (Boolean) -> Unit
+) {
+    onFanStateChange.invoke(verticalDragDistance < 0f)
+}
+
 @Composable
 fun AnimatedCardStack(cards: List<CardData>) {
     val cardCount = cards.size
     var isRotated by remember { mutableStateOf(false) }
 
-    // TODO: [Задание 2] Добавьте обработку жестов
-    // Подсказка: Используйте Modifier.pointerInput() с методом detectDragGestures()
+    var animationState by remember { mutableStateOf(CardSwapAnimationState()) }
+
+    var verticalDragOffset = 0F
+    var horizontalDragOffset = 0F
+
+
+    var currentCard by remember { mutableStateOf(cards) }
+
+    fun handleHorizontalSwipe(
+        horizontalDragDistance: Float,
+        onCardsReorder: (List<CardData>) -> Unit
+    ) {
+        if (horizontalDragDistance > 0f) {
+            onCardsReorder.invoke(reorderCards(currentCard))
+        }
+    }
 
     Box(
-        modifier = Modifier,
-        contentAlignment = Alignment.Center
+        modifier = Modifier
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragEnd = {
+                        if (!animationState.isAnimating) {
+                            val threshold = 100f
+                            val isVerticalDominant = abs(verticalDragOffset) > abs(horizontalDragOffset)
+                            val isHorizontalDominant = !isVerticalDominant
+
+                            when {
+                                isVerticalDominant && abs(verticalDragOffset) > threshold -> {
+                                    handleVerticalSwipe(
+                                        verticalDragDistance = verticalDragOffset,
+                                        onFanStateChange = { newFanState -> isRotated = newFanState }
+                                    )
+                                }
+                                isHorizontalDominant && abs(horizontalDragOffset) > threshold -> {
+                                    handleHorizontalSwipe(
+                                        horizontalDragDistance = horizontalDragOffset,
+                                        onCardsReorder = { it ->
+                                            // TODO: Заменить анимированной версией в следующих этапах
+                                            currentCard = it
+
+                                            animationState = CardSwapAnimationState(
+                                                animationStep = 1,
+                                                isAnimating = true
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        verticalDragOffset = 0f
+                        horizontalDragOffset = 0f
+                    }
+                ) { _, dragAmount ->
+                    verticalDragOffset += dragAmount.y
+                    horizontalDragOffset += dragAmount.x
+                }
+            },
+        contentAlignment = Alignment.Center,
     ) {
-        cards.forEachIndexed { i, cardData ->
+        currentCard.forEachIndexed { i, cardData ->
             key(cardData.imageResId) {
                 val targetRotation = calculateCardRotation(i, cardCount, isRotated)
 
                 AnimatedCard(
                     cardIndex = i,
                     targetRotation = targetRotation,
-                    cardData = cardData
-                    // TODO: [Задание 5] Здесь добавьте параметры анимации карты
+                    cardData = cardData,
+                    isAnimating = animationState.isAnimating,
+                    animationStep = animationState.animationStep,
+                    onAnimationStepComplete = {
+                        animationState = when(it){
+                            1 -> {
+                                CardSwapAnimationState(
+                                    animationStep = it + 1,
+                                    isAnimating = true
+                                )
+                            }
+
+                            2 -> {
+                                CardSwapAnimationState(
+                                    animationStep = it + 1,
+                                    isAnimating = true
+                                )
+                            }
+
+                            3 -> {
+                                CardSwapAnimationState(
+                                    animationStep = 0,
+                                    isAnimating = false
+                                )
+                            }
+                            else -> throw IllegalStateException("Animation step $it not found")
+                        }
+                    }
                 )
             }
         }
